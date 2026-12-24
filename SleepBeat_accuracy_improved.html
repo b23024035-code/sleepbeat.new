@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SleepBeat - 心拍測定</title>
+    <!-- Tailwind CSS for modern styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Japanese Google Font (Noto Sans JP / Plus Jakarta Sans) -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700;900&family=Plus+Jakarta+Sans:wght@600;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        night: {
+                            900: '#0c1017',
+                            800: '#121826',
+                            700: '#1c2436',
+                            600: '#2a364f'
+                        },
+                        heart: '#ff4757',
+                        emeraldAccent: '#2ed573',
+                    },
+                    fontFamily: {
+                        sans: ['Noto Sans JP', 'Plus Jakarta Sans', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #0c1017;
+            color: #f1f5f9;
+        }
+        .glass-panel {
+            background: rgba(18, 24, 38, 0.75);
+            backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0c1017;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #2a364f;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between selection:bg-rose-500 selection:text-white">
+
+    <header class="w-full border-b border-gray-800 bg-night-900/90 sticky top-0 z-40 backdrop-blur-md">
+        <div class="max-w-3xl mx-auto px-4 py-3.5 flex items-center justify-between">
+            <div class="flex items-center space-x-3 cursor-pointer" onclick="showView('setupView')">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-rose-600 to-amber-500 flex items-center justify-center shadow-lg shadow-rose-500/20">
+                    <i class="fa-solid fa-heart-pulse text-white text-xl animate-pulse"></i>
+                </div>
+                <div>
+                    <h1 class="font-extrabold text-base leading-none tracking-wide text-white">SleepBeat</h1>
+                    <p class="text-[11px] text-gray-400 mt-1 font-medium">カメラによる心拍数の参考測定</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-2">
+                <button id="navHistoryBtn" class="glass-card text-gray-300 hover:text-white px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-clock-rotate-left text-rose-400"></i> 測定履歴
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-3xl mx-auto w-full px-4 py-6 flex-grow flex flex-col justify-center">
+
+        <!-- VIEW 1: ホーム・計測準備画面 -->
+        <section id="setupView" class="space-y-6">
+            <!-- Hero Card -->
+            <div class="glass-panel p-6 sm:p-8 rounded-3xl relative overflow-hidden text-center sm:text-left flex flex-col sm:flex-row items-center justify-between gap-6 shadow-2xl">
+                <div class="relative z-10 space-y-3 max-w-md">
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/20">
+                        <i class="fa-solid fa-moon"></i> 心拍数の参考測定
+                    </span>
+                    <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight leading-tight">
+                        指先カメラで心拍数を測定
+                    </h2>
+                    <p class="text-gray-400 text-xs sm:text-sm leading-relaxed">
+                        カメラで取得した指先の色の微小な変化から脈拍を推定します。表示値は参考値であり、睡眠の質や病気を診断するものではありません。
+                    </p>
+                </div>
+                
+                <!-- Baseline Setting Input -->
+                <div class="glass-panel p-4 rounded-2xl w-full sm:w-auto min-w-[220px] text-center border-rose-500/20 bg-rose-950/10 shrink-0">
+                    <label class="block text-xs font-bold text-gray-300 mb-1">あなたの平常心拍数 (ベースライン)</label>
+                    <p class="text-[10px] text-gray-400 mb-2">普段の安静時心拍数を設定</p>
+                    <div class="flex items-center justify-center gap-3">
+                        <button id="decreaseBpm" class="w-9 h-9 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-200 font-extrabold text-lg flex items-center justify-center transition active:scale-95">-</button>
+                        <span id="baselineBpmDisplay" class="text-3xl font-black text-rose-400 min-w-[55px]">60</span>
+                        <span class="text-xs text-gray-400 font-bold">BPM</span>
+                        <button id="increaseBpm" class="w-9 h-9 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-200 font-extrabold text-lg flex items-center justify-center transition active:scale-95">+</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Guide Steps -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="glass-panel p-4 rounded-2xl flex items-start space-x-3.5">
+                    <div class="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center font-bold text-sm shrink-0">①</div>
+                    <div>
+                        <h4 class="font-bold text-sm text-gray-100">カメラに指を当てる</h4>
+                        <p class="text-xs text-gray-400 mt-1 leading-relaxed">スマホやPCのカメラレンズを指の腹で隙間なく優しく覆います。</p>
+                    </div>
+                </div>
+                <div class="glass-panel p-4 rounded-2xl flex items-start space-x-3.5">
+                    <div class="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center font-bold text-sm shrink-0">②</div>
+                    <div>
+                        <h4 class="font-bold text-sm text-gray-100">約30秒間動かさない</h4>
+                        <p class="text-xs text-gray-400 mt-1 leading-relaxed">光の透過による皮膚色の微小な赤色変化から脈波（BPM）を抽出します。</p>
+                    </div>
+                </div>
+                <div class="glass-panel p-4 rounded-2xl flex items-start space-x-3.5">
+                    <div class="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center font-bold text-sm shrink-0">③</div>
+                    <div>
+                        <h4 class="font-bold text-sm text-gray-100">心拍数の参考値を確認</h4>
+                        <p class="text-xs text-gray-400 mt-1 leading-relaxed">推定した心拍数を参考値として表示します。睡眠の質や自律神経の状態は判定しません。</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Start Button -->
+            <div class="text-center pt-2">
+                <button id="startScanBtn" class="w-full sm:w-auto px-10 py-4 bg-gradient-to-r from-rose-600 via-rose-500 to-amber-500 hover:opacity-95 text-white font-extrabold rounded-2xl shadow-xl shadow-rose-600/30 transition-all text-base flex items-center justify-center gap-3 mx-auto active:scale-95">
+                    <i class="fa-solid fa-fingerprint text-xl"></i> 心拍数を測定する (約30秒)
+                </button>
+            </div>
+        </section>
+
+        <!-- VIEW 2: カメラ計測中画面 -->
+        <section id="scannerView" class="hidden space-y-6">
+            <div class="glass-panel p-6 sm:p-8 rounded-3xl max-w-md mx-auto text-center relative overflow-hidden shadow-2xl">
+                <!-- Status Header -->
+                <div class="flex items-center justify-between mb-4">
+                    <span id="scanStatusBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-gray-800 text-gray-300 flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping"></span> カメラを起動中...
+                    </span>
+                    <button id="cancelScanBtn" class="text-xs text-gray-400 hover:text-white px-2.5 py-1 rounded-lg glass-card transition">
+                        <i class="fa-solid fa-xmark"></i> キャンセル
+                    </button>
+                </div>
+
+                <!-- Video / Finger Placement Visual -->
+                <div class="relative w-44 h-44 mx-auto my-4 rounded-full p-2 bg-gradient-to-tr from-rose-500 to-amber-400 shadow-2xl flex items-center justify-center overflow-hidden">
+                    <div class="w-full h-full rounded-full overflow-hidden relative bg-black flex items-center justify-center">
+                        <video id="webcamVideo" class="absolute w-full h-full object-cover transform scale-125 opacity-70" playsinline></video>
+                        <!-- Pulsing Heart Rate Feedback Overlay -->
+                        <div id="heartOverlay" class="absolute inset-0 bg-rose-600/30 opacity-0 transition-opacity duration-150 flex items-center justify-center">
+                            <i id="pulsingHeartIcon" class="fa-solid fa-heart text-5xl text-rose-500 filter drop-shadow-lg transition-transform duration-100"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Real-time PPG Canvas Graph -->
+                <div class="bg-night-900/90 rounded-2xl p-3 border border-gray-800 mb-4">
+                    <div class="flex justify-between items-center text-[11px] font-semibold text-gray-400 mb-1 px-1">
+                        <span>脈拍信号 (リアルタイム)</span>
+                        <span id="signalQualityText" class="text-emerald-400">信号: 確認中</span>
+                    </div>
+                    <canvas id="ppgCanvas" class="w-full h-16 rounded-lg bg-black/50"></canvas>
+                </div>
+
+                <!-- Countdown & Progress Bar -->
+                <div class="space-y-2">
+                    <div class="flex justify-between items-baseline text-sm">
+                        <span class="text-gray-400 font-medium">計測完了まで</span>
+                        <span id="countdownText" class="text-3xl font-black text-rose-400">30秒</span>
+                    </div>
+                    <div class="w-full bg-gray-800 h-3 rounded-full overflow-hidden p-0.5">
+                        <div id="scanProgressBar" class="bg-gradient-to-r from-rose-500 to-amber-400 h-full w-0 rounded-full transition-all duration-200"></div>
+                    </div>
+                </div>
+
+                <!-- Guidance Message -->
+                <p id="scanGuideMsg" class="text-xs font-medium text-gray-300 mt-4 min-h-[32px] flex items-center justify-center bg-gray-900/40 rounded-xl p-2">
+                    レンズ全体を指の腹でやさしく覆ってください。
+                </p>
+            </div>
+        </section>
+
+        <!-- VIEW 3: 心拍測定結果表示 -->
+        <section id="resultView" class="hidden space-y-6">
+            <div class="glass-panel p-6 sm:p-8 rounded-3xl relative overflow-hidden shadow-2xl">
+                <!-- Header Score Card -->
+                <div class="flex flex-col sm:flex-row items-center justify-between gap-4 border-b border-gray-800 pb-6">
+                    <div class="text-center sm:text-left">
+                        <span class="text-xs font-bold text-gray-400">心拍測定結果（参考値）</span>
+                        <h2 class="text-2xl sm:text-3xl font-black mt-1 text-white" id="resSleepGradeTitle">心拍数の参考値</h2>
+                        <p class="text-xs text-gray-400 mt-1" id="resTimestamp">計測日時: 今日 07:15</p>
+                    </div>
+
+                    <div id="resBadgeContainer" class="flex items-center gap-3 px-6 py-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30">
+                        <div id="resStarDisplay" class="text-2xl font-black text-emerald-400">★★★★★</div>
+                        <div class="text-left">
+                            <div id="resGradeStatus" class="text-xs font-extrabold text-gray-200">睡眠の質は判定しません</div>
+                            <div id="resBpmDiffText" class="text-[11px] font-medium text-emerald-300">測定が完了すると表示されます</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Main Metrics Breakdown -->
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3.5 my-6">
+                    <div class="bg-night-800/90 p-4 rounded-2xl border border-gray-800 text-center">
+                        <span class="text-xs text-gray-400 font-semibold block">今朝の測定心拍</span>
+                        <div class="text-3xl font-black text-rose-400 mt-1 flex items-center justify-center gap-1">
+                            <span id="resMeasuredBpm">58</span> <span class="text-xs text-gray-500 font-bold">BPM</span>
+                        </div>
+                    </div>
+                    <div class="bg-night-800/90 p-4 rounded-2xl border border-gray-800 text-center">
+                        <span class="text-xs text-gray-400 font-semibold block">平常時ベースライン</span>
+                        <div class="text-3xl font-black text-gray-300 mt-1 flex items-center justify-center gap-1">
+                            <span id="resBaselineBpm">60</span> <span class="text-xs text-gray-500 font-bold">BPM</span>
+                        </div>
+                    </div>
+                    <div class="col-span-2 sm:col-span-1 bg-night-800/90 p-4 rounded-2xl border border-gray-800 text-center">
+                        <span class="text-xs text-gray-400 font-semibold block">測定値について</span>
+                        <div id="resAutonomicText" class="text-sm font-extrabold text-emerald-400 mt-2.5">
+                            心拍数の参考値
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Detailed Explanation & Actionable Advice -->
+                <div class="space-y-4 bg-rose-950/10 border border-rose-500/20 rounded-2xl p-5">
+                    <h3 class="text-xs sm:text-sm font-extrabold flex items-center gap-2 text-rose-300">
+                        <i class="fa-solid fa-notes-medical"></i> 測定上の注意
+                    </h3>
+                    <p id="resPhysiologyText" class="text-xs text-gray-300 leading-relaxed font-normal">
+                        カメラ映像から推定した心拍数です。カメラ方式は、動き・光・端末性能などの影響を受けます。
+                    </p>
+
+                    <h3 class="text-xs sm:text-sm font-extrabold flex items-center gap-2 text-amber-300 pt-2 border-t border-gray-800">
+                        <i class="fa-solid fa-lightbulb"></i> 次のステップ
+                    </h3>
+                    <p id="resAdviceText" class="text-xs text-gray-300 leading-relaxed font-normal">
+                        必要に応じて、安静にして再測定してください。体調や睡眠の質をこの数値だけで判断しないでください。
+                    </p>
+                </div>
+
+                <!-- Bottom Actions -->
+                <div class="flex flex-col sm:flex-row gap-3 mt-6">
+                    <button id="reScanBtn" class="flex-1 py-3.5 px-4 glass-card hover:bg-gray-800 rounded-xl font-bold text-xs text-gray-200 flex items-center justify-center gap-2 transition">
+                        <i class="fa-solid fa-rotate-right"></i> 再度測定する
+                    </button>
+                    <button id="saveRecordBtn" class="flex-1 py-3.5 px-4 bg-rose-600 hover:bg-rose-500 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-rose-600/30 transition active:scale-95">
+                        <i class="fa-solid fa-bookmark"></i> 今朝の記録を保存する
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 4: 履歴表示画面 -->
+        <section id="historyView" class="hidden space-y-6">
+            <div class="glass-panel p-6 sm:p-8 rounded-3xl space-y-4 shadow-2xl">
+                <div class="flex items-center justify-between pb-4 border-b border-gray-800">
+                    <div>
+                        <h3 class="text-lg font-bold flex items-center gap-2 text-white">
+                            <i class="fa-solid fa-book-bookmark text-rose-400"></i> 過去の睡眠判定ログ
+                        </h3>
+                        <p class="text-xs text-gray-400 mt-0.5">保存された心拍測定履歴</p>
+                    </div>
+                    <button id="clearHistoryBtn" class="text-xs text-rose-400 hover:text-rose-300 glass-card px-3 py-1.5 rounded-lg transition">
+                        全削除
+                    </button>
+                </div>
+
+                <!-- History Log Items Container -->
+                <div id="historyListContainer" class="space-y-3 max-h-96 overflow-y-auto pr-1">
+                    <!-- Dynamic rendering by JS -->
+                </div>
+
+                <div class="pt-2">
+                    <button id="backFromHistoryBtn" class="w-full py-3.5 glass-card rounded-xl font-bold text-xs text-gray-300 hover:text-white transition">
+                        ホームに戻る
+                    </button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <div id="appModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="glass-panel bg-night-800 p-6 rounded-2xl max-w-sm w-full space-y-4 text-center border border-gray-700 shadow-2xl">
+            <div id="modalIconContainer" class="w-12 h-12 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto text-2xl">
+                <i id="modalIcon" class="fa-solid fa-circle-info"></i>
+            </div>
+            <h3 id="modalTitle" class="font-bold text-base text-white">お知らせ</h3>
+            <p id="modalMessage" class="text-xs text-gray-300 leading-relaxed">メッセージ文面</p>
+            <button id="modalCloseBtn" class="w-full py-2.5 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl text-xs transition">
+                確認
+            </button>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="w-full border-t border-gray-800/60 py-4 text-center text-[11px] text-gray-500">
+        SleepBeat • カメラによる心拍数の参考測定
+    </footer>
+
+    <script>
+        // --- アプリ基本設定 & 状態管理 ---
+        const CONFIG = {
+            SCAN_DURATION_SEC: 30,
+            STORAGE_KEY: 'morning_pulse_logs_jp_v1',
+            BASELINE_KEY: 'morning_pulse_baseline_jp_v1',
+            MIN_SAMPLES: 300,
+            MIN_BPM: 40,
+            MAX_BPM: 180
+        };
+
+        let state = {
+            baselineBpm: 60,
+            isScanning: false,
+            scanTimer: null,
+            timeRemaining: 10,
+            mediaStream: null,
+            rawRedSignal: [],
+            timestamps: [],
+            fingerFrames: 0,
+            totalFrames: 0,
+            lastResult: null,
+            history: []
+        };
+
+        // DOM要素参照
+        const setupView = document.getElementById('setupView');
+        const scannerView = document.getElementById('scannerView');
+        const resultView = document.getElementById('resultView');
+        const historyView = document.getElementById('historyView');
+
+        const baselineBpmDisplay = document.getElementById('baselineBpmDisplay');
+        const webcamVideo = document.getElementById('webcamVideo');
+        const ppgCanvas = document.getElementById('ppgCanvas');
+        const ppgCtx = ppgCanvas.getContext('2d');
+        const countdownText = document.getElementById('countdownText');
+        const scanProgressBar = document.getElementById('scanProgressBar');
+        const heartOverlay = document.getElementById('heartOverlay');
+        const pulsingHeartIcon = document.getElementById('pulsingHeartIcon');
+        const scanStatusBadge = document.getElementById('scanStatusBadge');
+        const scanGuideMsg = document.getElementById('scanGuideMsg');
+        const signalQualityText = document.getElementById('signalQualityText');
+
+        // 初期化処理
+        window.addEventListener('DOMContentLoaded', () => {
+            loadSavedBaseline();
+            loadSavedHistory();
+            setupEventListeners();
+        });
+
+        function loadSavedBaseline() {
+            const saved = localStorage.getItem(CONFIG.BASELINE_KEY);
+            if (saved) {
+                state.baselineBpm = parseInt(saved, 10) || 60;
+            }
+            baselineBpmDisplay.innerText = state.baselineBpm;
+        }
+
+        function loadSavedHistory() {
+            try {
+                const saved = localStorage.getItem(CONFIG.STORAGE_KEY);
+                state.history = saved ? JSON.parse(saved) : [];
+            } catch (e) {
+                state.history = [];
+            }
+        }
+
+        function saveHistoryToStorage() {
+            localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(state.history));
+        }
+
+        function setupEventListeners() {
+            // 平常時心拍数（ベースライン）変更ボタン
+            document.getElementById('decreaseBpm').onclick = () => updateBaseline(-1);
+            document.getElementById('increaseBpm').onclick = () => updateBaseline(1);
+
+            // 画面遷移イベント
+            document.getElementById('startScanBtn').onclick = startCameraScan;
+            document.getElementById('cancelScanBtn').onclick = stopCameraScan;
+            document.getElementById('reScanBtn').onclick = () => {
+                showView('setupView');
+                startCameraScan();
+            };
+            document.getElementById('saveRecordBtn').onclick = saveCurrentResult;
+            document.getElementById('navHistoryBtn').onclick = () => {
+                renderHistoryList();
+                showView('historyView');
+            };
+            document.getElementById('backFromHistoryBtn').onclick = () => showView('setupView');
+            document.getElementById('clearHistoryBtn').onclick = clearHistory;
+
+            document.getElementById('modalCloseBtn').onclick = closeModal;
+        }
+
+        function updateBaseline(delta) {
+            state.baselineBpm = Math.max(40, Math.min(120, state.baselineBpm + delta));
+            baselineBpmDisplay.innerText = state.baselineBpm;
+            localStorage.setItem(CONFIG.BASELINE_KEY, state.baselineBpm);
+        }
+
+        function showView(viewId) {
+            [setupView, scannerView, resultView, historyView].forEach(v => v.classList.add('hidden'));
+            document.getElementById(viewId).classList.remove('hidden');
+        }
+
+        function showModal(title, message, iconClass = "fa-circle-info") {
+            document.getElementById('modalTitle').innerText = title;
+            document.getElementById('modalMessage').innerText = message;
+            document.getElementById('modalIcon').className = `fa-solid ${iconClass}`;
+            document.getElementById('appModal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('appModal').classList.add('hidden');
+        }
+
+        // カメラアクセスの開始処理
+        async function startCameraScan() {
+            showView('scannerView');
+            state.rawRedSignal = [];
+            state.timestamps = [];
+            state.timeRemaining = CONFIG.SCAN_DURATION_SEC;
+            countdownText.innerText = `${state.timeRemaining}秒`;
+            scanProgressBar.style.width = '0%';
+            scanStatusBadge.innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping"></span> カメラを起動中...`;
+            scanGuideMsg.innerText = "カメラレンズ全体を指の腹でやさしく覆ってください。";
+
+            try {
+                // スマホなどの背面カメラを優先取得（無ければデフォルト）
+                const constraints = {
+                    video: {
+                        facingMode: { ideal: "environment" },
+                        width: { ideal: 640 },
+                        height: { ideal: 480 },
+                        frameRate: { ideal: 30, min: 20 }
+                    }
+                };
+                state.mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+                webcamVideo.srcObject = state.mediaStream;
+                await webcamVideo.play();
+
+                // 対応端末ではライトを点灯。非対応端末では通常のカメラ映像を使う。
+                const videoTrack = state.mediaStream.getVideoTracks()[0];
+                try {
+                    const capabilities = videoTrack.getCapabilities ? videoTrack.getCapabilities() : {};
+                    if (capabilities.torch) {
+                        await videoTrack.applyConstraints({ advanced: [{ torch: true }] });
+                    }
+                } catch (torchError) {
+                    console.info('Torch is not available; continuing without it.');
+                }
+
+                scanStatusBadge.innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span> 脈拍を検出中`;
+                state.isScanning = true;
+
+                // 信号抽出ループ & 30秒タイマーの開始
+                runSamplingLoop();
+                startCountdownTimer();
+
+            } catch (err) {
+                console.error("Camera access error:", err);
+                showModal("カメラの起動エラー", "カメラへのアクセスが拒否されたか、利用できません。ブラウザのカメラ権限を「許可」にして再試行してください。", "fa-video-slash");
+                showView('setupView');
+            }
+        }
+
+        function stopCameraScan() {
+            state.isScanning = false;
+            if (state.scanTimer) clearInterval(state.scanTimer);
+            if (state.mediaStream) {
+                state.mediaStream.getTracks().forEach(track => track.stop());
+                state.mediaStream = null;
+            }
+            showView('setupView');
+        }
+
+        function startCountdownTimer() {
+            const startTime = Date.now();
+            const totalMs = CONFIG.SCAN_DURATION_SEC * 1000;
+
+            state.scanTimer = setInterval(() => {
+                const elapsed = Date.now() - startTime;
+                const remainingSec = Math.max(0, Math.ceil((totalMs - elapsed) / 1000));
+                
+                countdownText.innerText = `${remainingSec}秒`;
+                const progressPct = Math.min(100, (elapsed / totalMs) * 100);
+                scanProgressBar.style.width = `${progressPct}%`;
+
+                if (elapsed >= totalMs) {
+                    clearInterval(state.scanTimer);
+                    finishScanAndAnalyze();
+                }
+            }, 200);
+        }
+
+        // rPPG信号抽出用キャンバス。中央領域の画素だけを解析する。
+        const processCanvas = document.createElement('canvas');
+        processCanvas.width = 64;
+        processCanvas.height = 48;
+        const processCtx = processCanvas.getContext('2d', { willReadFrequently: true });
+
+        function runSamplingLoop() {
+            if (!state.isScanning) return;
+
+            if (webcamVideo.readyState >= webcamVideo.HAVE_CURRENT_DATA &&
+                webcamVideo.videoWidth > 0 && webcamVideo.videoHeight > 0) {
+                processCtx.drawImage(webcamVideo, 0, 0, 64, 48);
+                const imgData = processCtx.getImageData(0, 0, 64, 48).data;
+
+                // 画面端の影響を避け、中央60%程度の領域をサンプリングする。
+                let redSum = 0, greenSum = 0, blueSum = 0, count = 0;
+                for (let y = 10; y < 38; y++) {
+                    for (let x = 13; x < 51; x++) {
+                        const i = (y * 64 + x) * 4;
+                        redSum += imgData[i];
+                        greenSum += imgData[i + 1];
+                        blueSum += imgData[i + 2];
+                        count++;
+                    }
+                }
+
+                const r = redSum / count;
+                const g = greenSum / count;
+                const b = blueSum / count;
+                const redDominance = r / (g + b + 1);
+
+                // 指で覆われていない通常映像を脈波として誤解析しない。
+                const fingerDetected = r > 45 && redDominance > 0.48 && r > g * 1.08;
+                state.totalFrames++;
+
+                if (fingerDetected) {
+                    state.fingerFrames++;
+                    // 正規化した赤色成分比。明るさの変動の影響を少し抑える。
+                    const normalizedRed = (r / (r + g + b + 1)) * 1000;
+                    state.rawRedSignal.push(normalizedRed);
+                    state.timestamps.push(performance.now());
+
+                    signalQualityText.innerText = "信号: 取得中";
+                    signalQualityText.className = "text-emerald-400 font-bold";
+                    scanGuideMsg.innerText = "指を強く押し付けず、動かさずに保ってください。";
+                    drawLiveWaveform(state.rawRedSignal);
+                } else {
+                    signalQualityText.innerText = "信号: 不安定";
+                    signalQualityText.className = "text-amber-400 font-bold";
+                    scanGuideMsg.innerText = "レンズ全体を指の腹で覆い、光が漏れないようにしてください。";
+                }
+            }
+
+            requestAnimationFrame(runSamplingLoop);
+        }
+
+        function drawLiveWaveform(buffer) {
+            ppgCtx.clearRect(0, 0, ppgCanvas.width, ppgCanvas.height);
+            if (buffer.length < 5) return;
+
+            const slice = buffer.slice(-180);
+            const min = Math.min(...slice);
+            const max = Math.max(...slice);
+            const range = (max - min) || 1;
+
+            ppgCtx.beginPath();
+            ppgCtx.strokeStyle = '#ff4757';
+            ppgCtx.lineWidth = 2;
+            for (let i = 0; i < slice.length; i++) {
+                const x = (i / Math.max(1, slice.length - 1)) * ppgCanvas.width;
+                const y = ppgCanvas.height - ((slice[i] - min) / range) * (ppgCanvas.height - 12) - 6;
+                if (i === 0) ppgCtx.moveTo(x, y);
+                else ppgCtx.lineTo(x, y);
+            }
+            ppgCtx.stroke();
+        }
+
+        // 時刻情報を使って局所ベースラインを除き、ゆっくりした明るさ変動を抑える。
+        function preparePpgSignal(values, times) {
+            const detrended = [];
+            for (let i = 0; i < values.length; i++) {
+                let sum = 0, n = 0;
+                for (let j = i; j >= 0 && times[i] - times[j] <= 900; j--) {
+                    sum += values[j]; n++;
+                }
+                for (let j = i + 1; j < values.length && times[j] - times[i] <= 900; j++) {
+                    sum += values[j]; n++;
+                }
+                detrended.push(values[i] - (sum / Math.max(1, n)));
+            }
+
+            // 短い移動平均で高周波ノイズを抑える。
+            const smooth = detrended.map((v, i) => {
+                let sum = 0, n = 0;
+                for (let j = Math.max(0, i - 2); j <= Math.min(detrended.length - 1, i + 2); j++) {
+                    sum += detrended[j]; n++;
+                }
+                return sum / n;
+            });
+            return smooth;
+        }
+
+        function detectPeaks(signal, times, polarity) {
+            const values = signal.map(v => v * polarity);
+            const sorted = [...values].sort((a, b) => a - b);
+            const range = sorted[Math.floor(sorted.length * 0.9)] - sorted[Math.floor(sorted.length * 0.1)];
+            const minProminence = Math.max(0.015, range * 0.12);
+            const peaks = [];
+            let lastPeakTime = -Infinity;
+
+            for (let i = 2; i < values.length - 2; i++) {
+                if (!(values[i] > values[i - 1] && values[i] >= values[i + 1])) continue;
+                if (times[i] - lastPeakTime < 333) continue; // 180 BPM相当の不応期
+
+                const leftMin = Math.min(values[i - 1], values[i - 2]);
+                const rightMin = Math.min(values[i + 1], values[i + 2]);
+                const prominence = values[i] - Math.max(leftMin, rightMin);
+                if (prominence < minProminence) continue;
+
+                peaks.push(i);
+                lastPeakTime = times[i];
+            }
+            return peaks;
+        }
+
+        function assessPeakTrain(peaks, times) {
+            if (peaks.length < 8) return null;
+            const intervals = [];
+            for (let i = 1; i < peaks.length; i++) {
+                const dt = times[peaks[i]] - times[peaks[i - 1]];
+                if (dt >= 333 && dt <= 1500) intervals.push(dt);
+            }
+            if (intervals.length < 7) return null;
+
+            const sorted = [...intervals].sort((a, b) => a - b);
+            const median = sorted[Math.floor(sorted.length / 2)];
+            const deviations = intervals.map(v => Math.abs(v - median)).sort((a, b) => a - b);
+            const mad = deviations[Math.floor(deviations.length / 2)];
+            const variability = mad / median;
+
+            // 極端に不規則な検出列は、誤検出の可能性が高いため採用しない。
+            if (variability > 0.20) return null;
+            return { bpm: Math.round(60000 / median), variability, intervals: intervals.length };
+        }
+
+        function finishScanAndAnalyze() {
+            state.isScanning = false;
+            if (state.mediaStream) {
+                state.mediaStream.getTracks().forEach(track => track.stop());
+                state.mediaStream = null;
+            }
+
+            const raw = state.rawRedSignal;
+            const times = state.timestamps;
+            const coverage = state.totalFrames ? state.fingerFrames / state.totalFrames : 0;
+
+            if (raw.length < CONFIG.MIN_SAMPLES || times.length < CONFIG.MIN_SAMPLES || coverage < 0.75) {
+                showModal(
+                    "測定データが不足しています",
+                    "指先をカメラに安定して当てられなかった可能性があります。レンズを指で覆い、動かさずにもう一度測定してください。",
+                    "fa-triangle-exclamation"
+                );
+                showView('setupView');
+                return;
+            }
+
+            const durationMs = times[times.length - 1] - times[0];
+            const gaps = [];
+            for (let i = 1; i < times.length; i++) gaps.push(times[i] - times[i - 1]);
+            const sortedGaps = [...gaps].sort((a, b) => a - b);
+            const medianGap = sortedGaps[Math.floor(sortedGaps.length / 2)];
+            const fps = 1000 / medianGap;
+
+            if (durationMs < 20000 || fps < 10 || gaps.some(g => g > 300)) {
+                showModal(
+                    "信号が安定しませんでした",
+                    "カメラ映像が途切れたか、測定中に指が動いた可能性があります。端末を固定して再測定してください。",
+                    "fa-triangle-exclamation"
+                );
+                showView('setupView');
+                return;
+            }
+
+            const processed = preparePpgSignal(raw, times);
+            const positive = assessPeakTrain(detectPeaks(processed, times, 1), times);
+            const negative = assessPeakTrain(detectPeaks(processed, times, -1), times);
+            const candidates = [positive, negative].filter(Boolean);
+
+            if (!candidates.length) {
+                showModal(
+                    "脈拍を十分に検出できませんでした",
+                    "波形の周期性を確認できませんでした。指を強く押し付けず、カメラを覆って再測定してください。",
+                    "fa-triangle-exclamation"
+                );
+                showView('setupView');
+                return;
+            }
+
+            candidates.sort((a, b) => a.variability - b.variability);
+            const best = candidates[0];
+            const calculatedBpm = best.bpm;
+
+            if (calculatedBpm < CONFIG.MIN_BPM || calculatedBpm > CONFIG.MAX_BPM) {
+                showModal(
+                    "測定範囲外です",
+                    "今回の信号から妥当な心拍数を推定できませんでした。安静にしてから再測定してください。",
+                    "fa-triangle-exclamation"
+                );
+                showView('setupView');
+                return;
+            }
+
+            // 心拍数の参考値のみを表示。単回の心拍数から睡眠の質は診断しない。
+            const diagnosis = {
+                stars: "参考値",
+                gradeTitle: "心拍数の参考値",
+                statusText: "睡眠の質はこの測定では判定できません",
+                autonomicText: "心拍数のみを表示",
+                badgeColorClass: "text-emerald-300",
+                borderClass: "border-emerald-500/30",
+                bgClass: "bg-emerald-500/10",
+                physiology: "カメラ映像から推定した心拍数です。スマートフォンのカメラ測定は、端末・照明・指の状態・動きなどの影響を受けます。医療用測定器の代わりにはなりません。",
+                advice: `測定中の信号のばらつき指標は ${(best.variability * 100).toFixed(1)}% です。この値は測定品質の目安であり、睡眠の回復度を示すものではありません。気になる症状がある場合は、このアプリの値だけで判断せず医療機関に相談してください。`
+            };
+
+            state.lastResult = {
+                id: Date.now(),
+                timestamp: new Date().toISOString(),
+                bpm: calculatedBpm,
+                baseline: state.baselineBpm,
+                diff: calculatedBpm - state.baselineBpm,
+                signalVariability: Number((best.variability * 100).toFixed(1)),
+                sampleRate: Number(fps.toFixed(1)),
+                ...diagnosis
+            };
+
+            renderResultView(state.lastResult);
+            showView('resultView');
+        }
+
+        // 睡眠の質ではなく、心拍数の差を参考情報として扱う。
+        function evaluateSleepQuality(measuredBpm, baselineBpm) {
+            return {
+                stars: "参考値",
+                gradeTitle: "心拍数の参考値",
+                statusText: "睡眠の質は判定しません",
+                autonomicText: "心拍数のみを表示",
+                badgeColorClass: "text-emerald-300",
+                borderClass: "border-emerald-500/30",
+                bgClass: "bg-emerald-500/10",
+                physiology: "カメラ映像から推定した心拍数です。睡眠の質や自律神経の状態を診断するものではありません。",
+                advice: "必要に応じて安静にして再測定してください。"
+            };
+        }
+
+        // 診断結果画面のレンダリング
+        function renderResultView(res) {
+            document.getElementById('resSleepGradeTitle').innerText = res.gradeTitle;
+            
+            const dateObj = new Date(res.timestamp);
+            document.getElementById('resTimestamp').innerText = `計測日時: ${dateObj.toLocaleDateString('ja-JP')} ${dateObj.toLocaleTimeString('ja-JP', {hour: '2-digit', minute:'2-digit'})}`;
+
+            const resBadgeContainer = document.getElementById('resBadgeContainer');
+            resBadgeContainer.className = `flex items-center gap-3 px-5 py-3 rounded-2xl ${res.bgClass} border ${res.borderClass}`;
+
+            const resStarDisplay = document.getElementById('resStarDisplay');
+            resStarDisplay.innerText = res.stars;
+            resStarDisplay.className = `text-xl font-black ${res.badgeColorClass}`;
+
+            document.getElementById('resGradeStatus').innerText = res.statusText;
+            
+            const diffSign = res.diff > 0 ? `+${res.diff}` : `${res.diff}`;
+            document.getElementById('resBpmDiffText').innerText = `平常時より ${diffSign} BPM`;
+
+            document.getElementById('resMeasuredBpm').innerText = res.bpm;
+            document.getElementById('resBaselineBpm').innerText = res.baseline;
+            document.getElementById('resAutonomicText').innerText = res.autonomicText;
+
+            document.getElementById('resPhysiologyText').innerText = res.physiology;
+            document.getElementById('resAdviceText').innerText = res.advice + (res.sampleRate ? `\n取得レート: ${res.sampleRate} fps` : '');
+        }
+
+        // 今朝の記録保存処理
+        function saveCurrentResult() {
+            if (!state.lastResult) return;
+
+            const exists = state.history.some(item => item.id === state.lastResult.id);
+            if (!exists) {
+                state.history.unshift(state.lastResult);
+                saveHistoryToStorage();
+                showModal("保存完了", "今朝の睡眠判定ログを保存しました。", "fa-circle-check");
+            } else {
+                showModal("保存済み", "この計測結果はすでに履歴に保存されています。", "fa-bookmark");
+            }
+        }
+
+        // 履歴一覧の描画
+        function renderHistoryList() {
+            const container = document.getElementById('historyListContainer');
+            container.innerHTML = '';
+
+            if (state.history.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-10 text-gray-500 text-xs">
+                        <i class="fa-solid fa-moon text-3xl mb-3 text-gray-600 block"></i>
+                        まだ測定履歴がありません。毎朝の心拍数を測定してみましょう！
+                    </div>
+                `;
+                return;
+            }
+
+            state.history.forEach(item => {
+                const dateObj = new Date(item.timestamp);
+                const dateStr = `${dateObj.toLocaleDateString('ja-JP')} ${dateObj.toLocaleTimeString('ja-JP', {hour: '2-digit', minute:'2-digit'})}`;
+                const diffSign = item.diff > 0 ? `+${item.diff}` : `${item.diff}`;
+
+                const card = document.createElement('div');
+                card.className = "bg-night-800/90 border border-gray-800 p-3.5 rounded-2xl flex items-center justify-between shadow-sm";
+                card.innerHTML = `
+                    <div class="flex items-center space-x-3">
+                        <div class="px-2.5 py-1.5 rounded-xl ${item.bgClass} ${item.badgeColorClass} font-black text-xs shrink-0">
+                            ${item.stars}
+                        </div>
+                        <div>
+                            <div class="font-bold text-xs text-gray-200">${item.gradeTitle}</div>
+                            <div class="text-[10px] text-gray-400 mt-0.5">${dateStr}</div>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-sm font-black text-rose-400">${item.bpm} <span class="text-[10px] text-gray-500 font-bold">BPM</span></div>
+                        <div class="text-[10px] text-gray-400">${diffSign} (基準: ${item.baseline})</div>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function clearHistory() {
+            if (confirm("これまでの測定履歴をすべて削除しますか？")) {
+                state.history = [];
+                saveHistoryToStorage();
+                renderHistoryList();
+            }
+        }
+    </script>
+</body>
+</html>
